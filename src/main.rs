@@ -2,7 +2,7 @@ use std::path::Path;
 
 use dioxus::prelude::*;
 
-use crate::{models::sample::Sample, services::scanner::scan_directory};
+use crate::{models::sample::Sample, services::{metadata::extract_metadata, scanner::scan_directory}};
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
@@ -16,12 +16,12 @@ fn main() {
 #[component]
 fn App() -> Element {
     let samples = scan_directory(Path::new("test_samples"))?;
+    let metadata = extract_metadata(
+        std::path::Path::new("test_samples/loops/covid20-am-140.mp3")
+    )?;
+    println!("{:#?}", metadata);
     rsx! {
-        document::Link {
-            rel: "stylesheet",
-            href: TAILWIND_CSS
-        }
-
+        document::Link {rel: "stylesheet", href: TAILWIND_CSS}
         SampleList { samples }
     }
 }

@@ -1,7 +1,7 @@
 use std::path::Path;
 use uuid::Uuid;
 use walkdir::WalkDir;
-use crate::models::sample::Sample;
+use crate::{models::sample::Sample, services::metadata::extract_metadata};
 
 pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
     let mut samples: Vec<Sample> = Vec::new();
@@ -22,6 +22,18 @@ pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.path().to_string_lossy().into_owned();
         let size = entry.metadata()?.len();
+
+        let metadata = match extract_metadata(entry.path()) {
+            Ok(metadata) => Some(metadata),
+            Err(error) => {
+                tracing::warn!(
+                    "Failed to extract metadata from {}: {}",
+                    path,
+                    error
+                );
+                None
+            }
+        };
         
         let sample = Sample {
             id: Uuid::new_v4(),
@@ -29,6 +41,7 @@ pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
             path,
             extension,
             file_size: size,
+            metadata: metadata
         };
 
         samples.push(sample);
