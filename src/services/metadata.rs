@@ -15,7 +15,7 @@ pub fn extract_metadata(path: &Path) -> anyhow::Result<AudioMetadata> {
         }
     }
     
-    let mut format = symphonia::default::get_probe()
+    let format = symphonia::default::get_probe()
     .probe(
         &hint, 
         stream, 
