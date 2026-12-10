@@ -1,0 +1,37 @@
+use std::path::Path;
+use uuid::Uuid;
+use walkdir::WalkDir;
+use crate::models::sample::Sample;
+
+pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
+    let mut samples: Vec<Sample> = Vec::new();
+    let supported_extensions = ["mp3", "wav", "flac", "ogg", "aac", "m4a"];
+
+    if !directory.is_dir() { anyhow::bail!("Invalid directory"); }
+    
+    for entry in WalkDir::new(directory) {
+        let entry = entry?;
+        if !entry.file_type().is_file() { continue; }
+
+        let extension = match entry.path().extension() {
+            Some(ext) => ext.to_string_lossy().to_lowercase(),
+            None => continue,
+        };
+        if !supported_extensions.contains(&extension.as_str()) { continue; }
+
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path().to_string_lossy().into_owned();
+        let size = entry.metadata()?.len();
+        
+        let sample = Sample {
+            id: Uuid::new_v4(),
+            name,
+            path,
+            extension,
+            file_size: size,
+        };
+
+        samples.push(sample);
+    }
+    Ok(samples)
+}
