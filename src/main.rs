@@ -21,6 +21,11 @@ fn App() -> Element {
     let connection = database::connection::establish_connection().expect("Failed to connect to database");
     initialize_schema(&connection).expect("Failed to initialize database schema");
     
+    for sample in &samples {
+        database::sample_repository::insert_sample(&connection, sample).expect("Insertion failed");
+    }
+    println!("Inserted {} samples", samples.len());
+
     rsx! {
         document::Link {rel: "stylesheet", href: TAILWIND_CSS}
         SampleList { samples }
