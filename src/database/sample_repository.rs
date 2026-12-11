@@ -4,23 +4,44 @@ use uuid::Uuid;
 use crate::models::{audio_metadata::AudioMetadata, sample::Sample};
 
 pub fn insert_sample(connection: &Connection, sample: &Sample) -> anyhow::Result<()> {
-    connection.execute(
+    insert_sample_into(connection, sample)?;
+    Ok(())
+}
+
+
+pub fn insert_samples(connection: &mut Connection, samples: &[Sample]) -> anyhow::Result<()> {
+    let transaction = connection.transaction()?;
+
+    for sample in samples {
+        insert_sample_into(&transaction, sample)?;
+    }
+
+    transaction.commit()?;
+    Ok(())
+}
+
+pub fn get_all_samples(connection: &Connection) -> anyhow::Result<Vec<Sample>> {
+    let mut statement = connection.prepare("SELECT * FROM samples")?;
+    let samples = statement.query_map([], row_to_sample)?;
+    Ok(samples.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn update_sample(connection: &Connection, sample: &Sample) -> anyhow::Result<bool> {
+    let rows_affected = connection.execute(
         "
-        INSERT INTO samples (
-            id,
-            name,
-            path,
-            extension,
-            file_size,
-            duration,
-            sample_rate,
-            channels,
-            bitrate
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        UPDATE samples
+        SET
+            name = ?1,
+            path = ?2,
+            extension = ?3,
+            file_size = ?4,
+            duration = ?5,
+            sample_rate = ?6,
+            channels = ?7,
+            bitrate = ?8
+        WHERE id = ?9
         ",
         params![
-            sample.id.to_string(),
             sample.name,
             sample.path,
             sample.extension,
@@ -29,20 +50,11 @@ pub fn insert_sample(connection: &Connection, sample: &Sample) -> anyhow::Result
             sample.metadata.as_ref().and_then(|m| m.sample_rate),
             sample.metadata.as_ref().and_then(|m| m.channels),
             sample.metadata.as_ref().and_then(|m| m.bitrate),
+            sample.id.to_string(),
         ],
     )?;
-    Ok(())
-}
 
-
-pub fn insert_samples() {
-
-}
-
-pub fn get_all_samples(connection: &Connection) -> anyhow::Result<Vec<Sample>> {
-    let mut statement = connection.prepare("SELECT * FROM samples")?;
-    let samples = statement.query_map([], row_to_sample)?;
-    Ok(samples.collect::<Result<Vec<_>, _>>()?)
+    Ok(rows_affected > 0)
 }
 
 pub fn delete_sample(connection: &Connection, id: &Uuid) -> anyhow::Result<bool> {
@@ -114,4 +126,26 @@ fn row_to_sample(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
     };
 
     Ok(sample)
+}
+
+fn insert_sample_into(connection: &Connection, sample: &Sample) -> anyhow::Result<()> {
+    connection.execute(
+        "INSERT INTO samples (
+            id, name, path, extension, file_size,
+            duration, sample_rate, channels, bitrate
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            sample.id.to_string(),
+            sample.name,
+            sample.path,
+            sample.extension,
+            sample.file_size as i64,
+            sample.metadata.as_ref().and_then(|m| m.duration),
+            sample.metadata.as_ref().and_then(|m| m.sample_rate),
+            sample.metadata.as_ref().and_then(|m| m.channels),
+            sample.metadata.as_ref().and_then(|m| m.bitrate),
+        ],
+    )?;
+
+    Ok(())
 }
