@@ -130,10 +130,22 @@ fn row_to_sample(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
 
 fn insert_sample_into(connection: &Connection, sample: &Sample) -> anyhow::Result<()> {
     connection.execute(
-        "INSERT INTO samples (
+        "
+        INSERT INTO samples (
             id, name, path, extension, file_size,
             duration, sample_rate, channels, bitrate
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+
+        ON CONFLICT(path) DO UPDATE SET
+            name = excluded.name,
+            extension = excluded.extension,
+            file_size = excluded.file_size,
+            duration = excluded.duration,
+            sample_rate = excluded.sample_rate,
+            channels = excluded.channels,
+            bitrate = excluded.bitrate
+        ",
         params![
             sample.id.to_string(),
             sample.name,
@@ -146,6 +158,5 @@ fn insert_sample_into(connection: &Connection, sample: &Sample) -> anyhow::Resul
             sample.metadata.as_ref().and_then(|m| m.bitrate),
         ],
     )?;
-
     Ok(())
 }

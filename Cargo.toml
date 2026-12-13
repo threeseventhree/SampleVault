@@ -11,6 +11,7 @@ anyhow = "1.0.105"
 dioxus = { version = "0.7.1", features = [] }
 directories = "6.0.0"
 notify = "9.0.0"
+rfd = "0.18.0"
 rodio = "0.23.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }

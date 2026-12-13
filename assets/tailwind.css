@@ -232,6 +232,9 @@
   .border-gray-200 {
     border-color: var(--color-gray-200);
   }
+  .p-1 {
+    padding: calc(var(--spacing) * 1);
+  }
   .p-2 {
     padding: calc(var(--spacing) * 2);
   }
