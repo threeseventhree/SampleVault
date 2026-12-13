@@ -4893,6 +4893,7 @@ dependencies = [
  "anyhow",
  "dioxus",
  "directories",
+ "futures-channel",
  "notify",
  "rfd 0.18.0",
  "rodio",

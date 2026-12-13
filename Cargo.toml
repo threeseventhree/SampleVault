@@ -10,6 +10,7 @@ edition = "2021"
 anyhow = "1.0.105"
 dioxus = { version = "0.7.1", features = [] }
 directories = "6.0.0"
+futures-channel = "0.3.34"
 notify = "9.0.0"
 rfd = "0.18.0"
 rodio = "0.23.0"

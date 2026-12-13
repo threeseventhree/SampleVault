@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::{database::schema::initialize_schema, models::sample::Sample, services::{library::{get_library, import_directory, select_directory}, scanner::scan_directory}};
+use crate::{database::schema::initialize_schema, models::{import_status::ImportStatus, sample::Sample}, services::{library::{get_library, import_directory, import_directory_background, load_library, select_directory}, scanner::scan_directory}};
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
@@ -14,32 +14,54 @@ fn main() {
 
 #[component]
 fn App() -> Element {
-    let mut connection = database::connection::establish_connection().expect("Failed to connect to database");
-    initialize_schema(&connection).expect("Failed to initialize database schema");
+    let mut import_status = use_signal(|| ImportStatus::Idle);
 
     let mut samples = use_signal(|| Vec::<Sample>::new());
-    samples.set(get_library(&connection)?);
     rsx! {
         document::Link {rel: "stylesheet", href: TAILWIND_CSS}
         button {
             class: "m-2 p-4 rounded-xl border border-gray-200 font-bold",
             onclick: move |_| {
                 if let Some(directory) = select_directory() {
-                    match import_directory(&mut connection, &directory) {
-                        Ok(count) => {
-                            println!("Imported {count} samples");
-                        
-                            if let Ok(updated_samples) = get_library(&connection) {
-                                samples.set(updated_samples);
+                    import_status.set(ImportStatus::Scanning);
+                    spawn(async move {
+                        let (sender, receiver) = futures_channel::oneshot::channel();
+                        std::thread::spawn(move || {
+                            let result = import_directory_background(directory);
+                            let _ = sender.send(result);
+                        });
+                        match receiver.await {
+                            Ok(Ok(count)) => {
+                                import_status.set(ImportStatus::Completed(count));
+                                match load_library() {
+                                    Ok(updated_samples) => {
+                                        samples.set(updated_samples);
+                                    }
+                                    Err(error) => {
+                                        import_status.set(
+                                            ImportStatus::Failed(error.to_string())
+                                        );
+                                    }
+                                }
+                            }
+                            Ok(Err(error)) => {
+                                import_status.set(ImportStatus::Failed(error.to_string()));
+                            }
+                            Err(_) => {
+                                import_status.set(ImportStatus::Failed("Import thread stopped unexpectedly".into()));
                             }
                         }
-                        Err(error) => {
-                            eprintln!("Import failed: {error}");
-                        }
-                    }
+                    });
                 }
             },
             "Import Folder"
+        }
+        match import_status() {
+            ImportStatus::Idle => rsx! { p { "Ready to import" } },
+            ImportStatus::Scanning => rsx! { p { "Scanning directory..." } },
+            ImportStatus::Importing => rsx! { p { "Importing samples..." } },
+            ImportStatus::Completed(count) => rsx! { p { "Successfully imported {count} samples" } },
+            ImportStatus::Failed(error) => rsx! { p { "Import failed: {error}" } },
         }
         SampleList { samples: samples() }
     }
