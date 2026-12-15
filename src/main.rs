@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::{database::schema::initialize_schema, models::{import_status::ImportStatus, sample::Sample}, services::{library::{get_library, import_directory, import_directory_background, load_library, select_directory}, scanner::scan_directory}};
+use crate::{models::{import_status::ImportStatus, sample::Sample}, services::library::{import_directory_background, load_library, select_directory}};
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
@@ -8,51 +8,22 @@ mod services;
 mod models;
 mod database;
 
-fn main() {
-    dioxus::launch(App);
-}
+fn main() { dioxus::launch(App); }
 
 #[component]
 fn App() -> Element {
+    let mut search_query = use_signal(String::new);
     let mut import_status = use_signal(|| ImportStatus::Idle);
-
     let mut samples = use_signal(|| Vec::<Sample>::new());
+
+    let filtered_samples: Vec<Sample> = samples().into_iter().filter(|sample| sample.name.to_lowercase().contains(&search_query().to_lowercase())).collect(); 
+
     rsx! {
         document::Link {rel: "stylesheet", href: TAILWIND_CSS}
         button {
             class: "m-2 p-4 rounded-xl border border-gray-200 font-bold",
             onclick: move |_| {
-                if let Some(directory) = select_directory() {
-                    import_status.set(ImportStatus::Scanning);
-                    spawn(async move {
-                        let (sender, receiver) = futures_channel::oneshot::channel();
-                        std::thread::spawn(move || {
-                            let result = import_directory_background(directory);
-                            let _ = sender.send(result);
-                        });
-                        match receiver.await {
-                            Ok(Ok(count)) => {
-                                import_status.set(ImportStatus::Completed(count));
-                                match load_library() {
-                                    Ok(updated_samples) => {
-                                        samples.set(updated_samples);
-                                    }
-                                    Err(error) => {
-                                        import_status.set(
-                                            ImportStatus::Failed(error.to_string())
-                                        );
-                                    }
-                                }
-                            }
-                            Ok(Err(error)) => {
-                                import_status.set(ImportStatus::Failed(error.to_string()));
-                            }
-                            Err(_) => {
-                                import_status.set(ImportStatus::Failed("Import thread stopped unexpectedly".into()));
-                            }
-                        }
-                    });
-                }
+                spawn(handle_import(import_status, samples));
             },
             "Import Folder"
         }
@@ -63,7 +34,15 @@ fn App() -> Element {
             ImportStatus::Completed(count) => rsx! { p { "Successfully imported {count} samples" } },
             ImportStatus::Failed(error) => rsx! { p { "Import failed: {error}" } },
         }
-        SampleList { samples: samples() }
+        input {
+            class: "m-2 p-3 rounded-xl border border-gray-200",
+            placeholder: "Search samples...",
+            value: "{search_query}",
+            oninput: move |event| {
+                search_query.set(event.value());
+            }
+        }
+        SampleList { samples: filtered_samples }
     }
 }
 
@@ -110,3 +89,23 @@ fn SampleItem(sample: Sample) -> Element {
     }
 }
 
+async fn handle_import(mut import_status: Signal<ImportStatus>, mut samples: Signal<Vec<Sample>>) {
+    let Some(directory) = select_directory() else { return; };
+    import_status.set(ImportStatus::Scanning);
+    let (sender, receiver) = futures_channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let result = import_directory_background(directory);
+        let _ = sender.send(result);
+    });
+    match receiver.await {
+        Ok(Ok(count)) => {
+            import_status.set(ImportStatus::Completed(count));
+            match load_library() {
+                Ok(updated_samples) => { samples.set(updated_samples); }
+                Err(error) => { import_status.set(ImportStatus::Failed(error.to_string())); }
+            }
+        }
+        Ok(Err(error)) => { import_status.set(ImportStatus::Failed(error.to_string())); }
+        Err(_) => { import_status.set(ImportStatus::Failed("Import thread stopped unexpectedly".into())); }
+    }
+}
