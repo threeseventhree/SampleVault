@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
@@ -159,4 +161,34 @@ fn insert_sample_into(connection: &Connection, sample: &Sample) -> anyhow::Resul
         ],
     )?;
     Ok(())
+}
+
+pub fn delete_samples_by_folder(connection: &mut Connection, folder_path: &Path) -> anyhow::Result<usize> {
+    let transaction = connection.transaction()?;
+    let paths: Vec<String> = {
+        let mut statement = transaction.prepare(
+            "SELECT path FROM samples"
+        )?;
+        let rows = statement.query_map([], |row| {
+            row.get::<_, String>(0)
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+    let matching_paths: Vec<String> = paths
+        .into_iter()
+        .filter(|path| {
+            Path::new(path)
+                .parent()
+                .is_some_and(|parent| parent == folder_path)
+        }).collect();
+
+    let count = matching_paths.len();
+    for path in matching_paths {
+        transaction.execute(
+            "DELETE FROM samples WHERE path = ?1",
+            [&path],
+        )?;
+    }
+    transaction.commit()?;
+    Ok(count)
 }
