@@ -9,6 +9,7 @@ edition = "2021"
 [dependencies]
 anyhow = "1.0.105"
 dioxus = { version = "0.7.1", features = [] }
+dioxus-icons = "0.1.0"
 directories = "6.0.0"
 futures-channel = "0.3.34"
 notify = "9.0.0"
