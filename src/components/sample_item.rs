@@ -2,7 +2,7 @@ use std::path::Path;
 use dioxus::prelude::*;
 use dioxus_icons::lucide::{CirclePlay};
 
-use crate::{models::sample::Sample, services::audio_player::AudioPlayer};
+use crate::{models::{playback_state::PlaybackTimeline, sample::Sample}, services::audio_player::AudioPlayer};
 #[component]
 pub fn SampleItem(sample: Sample) -> Element {
     let display_name = Path::new(&sample.path)
@@ -13,6 +13,9 @@ pub fn SampleItem(sample: Sample) -> Element {
     let audio_player = use_context::<Signal<AudioPlayer>>();
     let mut current_sample = use_context::<Signal<Option<Sample>>>();
     let mut is_paused = use_context::<Signal<bool>>();
+
+    let mut waveform = use_context::<Signal<Option<Vec<f32>>>>();
+    let mut timeline = use_context::<PlaybackTimeline>();
     rsx! {
         div {
             class: "flex flex-row justify-between items-center p-2 border border-gray-200 rounded-xl m-1",
@@ -35,10 +38,31 @@ pub fn SampleItem(sample: Sample) -> Element {
                 button {
                     class: "p-2 rounded-lg hover:bg-gray-100",
                     onclick: move |_| {
-                        let path = sample.path.clone();        
+                        let path = sample.path.clone();
+                        let selected_sample = sample.clone();
                         if audio_player.read().play(&path).is_ok() {
-                            current_sample.set(Some(sample.clone()));
+                            current_sample.set(Some(selected_sample));
                             is_paused.set(false);
+                        
+                            waveform.set(None);
+                            timeline.duration.set(0.0);
+                            timeline.position.set(0.0);
+                        
+                            let path = path.clone();
+                        
+                            spawn(async move {
+                                let (sender, receiver) = futures_channel::oneshot::channel();
+                            
+                                std::thread::spawn(move || {
+                                    let result = crate::services::waveform::generate_waveform(&path);
+                                    let _ = sender.send(result);
+                                });
+                            
+                                if let Ok(Ok(data)) = receiver.await {
+                                    waveform.set(Some(data.points));
+                                    timeline.duration.set(data.duration);
+                                }
+                            });
                         }
                     },
                     CirclePlay {size: 16}

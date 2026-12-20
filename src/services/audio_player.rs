@@ -24,9 +24,9 @@ impl AudioPlayer {
         let source = Decoder::try_from(file)
             .map_err(|e| anyhow::anyhow!("{e}"))?;
 
-        self.player.stop();
+        self.player.clear();
         self.player.append(source);
-
+        self.player.play();
         Ok(())
     }
 
@@ -44,5 +44,23 @@ impl AudioPlayer {
 
     pub fn set_volume(&self, volume: f32) {
         self.player.set_volume(volume);
+    }
+
+    pub fn position(&self) -> std::time::Duration {
+        self.player.get_pos()
+    }
+
+    pub fn seek(&self, position: std::time::Duration) -> anyhow::Result<()> {
+        self.player
+            .try_seek(position)
+            .map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.player.is_paused()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.player.empty()
     }
 }

@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use crate::{components::{folder_tree::folder_list::FolderList, player_controls::PlayerControls}, models::{folder_group::group_samples, import_status::ImportStatus, sample::Sample}, services::{audio_player::AudioPlayer, library::{import_directory_background, load_library, remove_folder_from_library, rescan_directory_background, select_directory}}};
+use crate::{components::{folder_tree::folder_list::FolderList, player_controls::PlayerControls}, models::{folder_group::group_samples, import_status::ImportStatus, playback_state::PlaybackTimeline, sample::Sample}, services::{audio_player::AudioPlayer, library::{import_directory_background, load_library, remove_folder_from_library, rescan_directory_background, select_directory}}};
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 #[component]
 pub fn App() -> Element {
@@ -29,6 +29,15 @@ pub fn App() -> Element {
     let is_paused = use_signal(|| false);
     use_context_provider(|| current_sample);
     use_context_provider(|| is_paused);
+
+    let waveform = use_signal(|| None::<Vec<f32>>);
+    use_context_provider(|| waveform);
+    let timeline = PlaybackTimeline {
+        position: use_signal(|| 0.0_f64),
+        duration: use_signal(|| 0.0_f64),
+    };
+    
+    use_context_provider(|| timeline);
     rsx! {
         document::Link {rel: "stylesheet", href: TAILWIND_CSS}
         div {
