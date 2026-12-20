@@ -3,7 +3,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-use crate::models::{audio_metadata::AudioMetadata, sample::Sample};
+use crate::{models::{audio_metadata::AudioMetadata, sample::Sample}, services::scanner::scan_directory};
 
 pub fn insert_sample(connection: &Connection, sample: &Sample) -> anyhow::Result<()> {
     insert_sample_into(connection, sample)?;
@@ -189,6 +189,53 @@ pub fn delete_samples_by_folder(connection: &mut Connection, folder_path: &Path)
             [&path],
         )?;
     }
+    transaction.commit()?;
+    Ok(count)
+}
+
+pub fn rescan_directory(connection: &mut Connection, directory: &Path) -> anyhow::Result<usize> {
+    use std::collections::HashSet;
+    let samples = scan_directory(directory)?;
+
+    let current_paths: HashSet<String> = samples
+        .iter()
+        .map(|sample| sample.path.clone())
+        .collect();
+
+    let transaction = connection.transaction()?;
+
+    for sample in &samples {
+        insert_sample_into(&transaction, sample)?;
+    }
+
+    let existing_paths: Vec<String> = {
+        let mut statement = transaction.prepare(
+            "SELECT path FROM samples"
+        )?;
+
+        let rows = statement.query_map([], |row| {
+            row.get::<_, String>(0)
+        })?;
+
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+
+    let stale_paths: Vec<String> = existing_paths
+        .into_iter()
+        .filter(|path| {
+            Path::new(path).starts_with(directory)
+                && !current_paths.contains(path)
+        })
+        .collect();
+
+    for path in stale_paths {
+        transaction.execute(
+            "DELETE FROM samples WHERE path = ?1",
+            [&path],
+        )?;
+    }
+
+    let count = samples.len();
     transaction.commit()?;
     Ok(count)
 }

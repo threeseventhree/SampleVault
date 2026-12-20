@@ -1,11 +1,22 @@
 use dioxus::prelude::*;
-use crate::{components::folder_tree::folder_list::FolderList, models::{folder_group::group_samples, import_status::ImportStatus, sample::Sample}, services::library::{import_directory_background, load_library, remove_folder_from_library, select_directory}};
+use crate::{components::folder_tree::folder_list::FolderList, models::{folder_group::group_samples, import_status::ImportStatus, sample::Sample}, services::library::{import_directory_background, load_library, remove_folder_from_library, rescan_directory_background, select_directory}};
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 #[component]
 pub fn App() -> Element {
     let mut search_query = use_signal(String::new);
     let mut import_status = use_signal(|| ImportStatus::Idle);
     let mut samples = use_signal(|| Vec::<Sample>::new());
+    use_effect(move || {
+        match load_library() {
+            Ok(loaded_samples) => {
+                samples.set(loaded_samples);
+            }
+            Err(error) => {
+                import_status.set(ImportStatus::Failed(error.to_string()));
+            }
+        }
+    });
+
     let filtered_samples: Vec<Sample> = samples().into_iter().filter(|sample| sample.name.to_lowercase().contains(&search_query().to_lowercase())).collect(); 
     let folders = group_samples(filtered_samples);
     rsx! {
@@ -48,6 +59,9 @@ pub fn App() -> Element {
                             }
                             Err(error) => { import_status.set(ImportStatus::Failed(error.to_string())); }
                         }
+                    },
+                    on_rescan: move |folder_path: String| {
+                        spawn(handle_rescan(folder_path, import_status, samples));
                     }
                 }
             }
@@ -80,5 +94,38 @@ async fn handle_import(mut import_status: Signal<ImportStatus>, mut samples: Sig
         }
         Ok(Err(error)) => { import_status.set(ImportStatus::Failed(error.to_string())); }
         Err(_) => { import_status.set(ImportStatus::Failed("Import thread stopped unexpectedly".into())); }
+    }
+}
+
+async fn handle_rescan(folder_path: String, mut import_status: Signal<ImportStatus>, mut samples: Signal<Vec<Sample>>) {
+    import_status.set(ImportStatus::Scanning);
+    let directory = std::path::PathBuf::from(folder_path);
+    let (sender, receiver) = futures_channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let result = rescan_directory_background(directory);
+        let _ = sender.send(result);
+    });
+
+    match receiver.await {
+        Ok(Ok(count)) => {
+            import_status.set(ImportStatus::Completed(count));
+
+            match load_library() {
+                Ok(updated_samples) => {
+                    samples.set(updated_samples);
+                }
+                Err(error) => {
+                    import_status.set(ImportStatus::Failed(error.to_string()));
+                }
+            }
+        }
+        Ok(Err(error)) => {
+            import_status.set(ImportStatus::Failed(error.to_string()));
+        }
+        Err(_) => {
+            import_status.set(
+                ImportStatus::Failed("Rescan thread stopped unexpectedly".into())
+            );
+        }
     }
 }

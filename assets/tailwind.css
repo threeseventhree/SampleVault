@@ -240,6 +240,9 @@
   .w-1\/6 {
     width: calc(1/6 * 100%);
   }
+  .w-full {
+    width: 100%;
+  }
   .min-w-0 {
     min-width: calc(var(--spacing) * 0);
   }
@@ -330,6 +333,9 @@
   }
   .py-1 {
     padding-block: calc(var(--spacing) * 1);
+  }
+  .py-2 {
+    padding-block: calc(var(--spacing) * 2);
   }
   .text-left {
     text-align: left;

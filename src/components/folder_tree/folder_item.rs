@@ -5,10 +5,13 @@ use crate::models::folder_group::FolderGroup;
 use crate::components::sample_item::SampleItem;
 
 #[component]
-pub fn FolderItem(folder: FolderGroup, on_remove: EventHandler<String>) -> Element {
+pub fn FolderItem(folder: FolderGroup, on_remove: EventHandler<String>, on_rescan: EventHandler<String>) -> Element {
     let mut expanded = use_signal(|| false);
     let mut show_menu = use_signal(|| false);
     let mut confirm_remove = use_signal(|| false);
+
+    let remove_path = folder.path.clone();
+    let rescan_path = folder.path.clone();
     rsx! {
         div {
             class: "flex flex-col",
@@ -45,6 +48,14 @@ pub fn FolderItem(folder: FolderGroup, on_remove: EventHandler<String>) -> Eleme
                         },
                         "Remove from library"
                     }
+                    button {
+                        class: "w-full text-left px-3 py-2 hover:bg-gray-100",
+                        onclick: move |_| {
+                            on_rescan.call(rescan_path.clone());
+                            show_menu.set(false);
+                        },
+                        "Rescan"
+                    }
                 }
             }
             if confirm_remove() {
@@ -68,7 +79,7 @@ pub fn FolderItem(folder: FolderGroup, on_remove: EventHandler<String>) -> Eleme
                         button {
                             class: "px-3 py-1 text-sm rounded-lg bg-red-600 text-white",
                             onclick: move |_| {
-                                on_remove.call(folder.path.clone());
+                                on_remove.call(remove_path.clone());
                                 confirm_remove.set(false);
                             },
                             "Remove"
