@@ -40,30 +40,41 @@ pub fn SampleItem(sample: Sample) -> Element {
                     onclick: move |_| {
                         let path = sample.path.clone();
                         let selected_sample = sample.clone();
-                        if audio_player.read().play(&path).is_ok() {
-                            current_sample.set(Some(selected_sample));
-                            is_paused.set(false);
+                        audio_player.read().stop();
+
+                        current_sample.set(Some(selected_sample));
+                        is_paused.set(true);
+
+                        waveform.set(None);
+                        (timeline.duration).set(0.0);
+                        (timeline.position).set(0.0);
+
+                        let waveform_path = path.clone();
+
+                        spawn(async move {
+                            let (sender, receiver) = futures_channel::oneshot::channel();
                         
-                            waveform.set(None);
-                            timeline.duration.set(0.0);
-                            timeline.position.set(0.0);
-                        
-                            let path = path.clone();
-                        
-                            spawn(async move {
-                                let (sender, receiver) = futures_channel::oneshot::channel();
+                            std::thread::spawn(move || {
+                                let result =
+                                    crate::services::waveform::generate_waveform(&waveform_path);
                             
-                                std::thread::spawn(move || {
-                                    let result = crate::services::waveform::generate_waveform(&path);
-                                    let _ = sender.send(result);
-                                });
-                            
-                                if let Ok(Ok(data)) = receiver.await {
-                                    waveform.set(Some(data.points));
-                                    timeline.duration.set(data.duration);
-                                }
+                                let _ = sender.send(result);
                             });
-                        }
+                            if let Ok(Ok(data)) = receiver.await {
+                                let still_selected = current_sample()
+                                    .as_ref()
+                                    .is_some_and(|current| current.path == path);
+                            
+                                if !still_selected {
+                                    return;
+                                }
+                                waveform.set(Some(data.points));
+                                (timeline.duration).set(data.duration);
+                                if audio_player.read().play(&path).is_ok() {
+                                    is_paused.set(false);
+                                }
+                            }
+                        });
                     },
                     CirclePlay {size: 16}
                 }
