@@ -43,44 +43,50 @@ pub fn App() -> Element {
         div {
             class: "flex flex-row h-screen overflow-hidden",
             div {
-                class: "w-1/6 h-full min-h-0 flex flex-col overflow-y-auto",
-                button {
-                    class: "m-2 p-2 rounded-xl border border-gray-200 font-bold",
-                    onclick: move |_| {
-                        spawn(handle_import(import_status, samples));
-                    },
-                    "Import Folder"
-                }
-                input {
-                    class: "m-2 mt-0 p-3 rounded-xl border border-gray-200",
-                    placeholder: "Search samples...",
-                    value: "{search_query}",
-                    oninput: move |event| {
-                        search_query.set(event.value());
+                class: "w-1/6 h-full min-h-0 flex flex-col overflow-hidden",
+                div {
+                    class: "shrink-0 flex flex-col",
+                    button {
+                        class: "m-2 p-2 rounded-xl border border-gray-200 font-bold",
+                        onclick: move |_| {
+                            spawn(handle_import(import_status, samples));
+                        },
+                        "Import Folder"
+                    }
+                    input {
+                        class: "m-2 mt-0 p-3 rounded-xl border border-gray-200",
+                        placeholder: "Search samples...",
+                        value: "{search_query}",
+                        oninput: move |event| {
+                            search_query.set(event.value());
+                        }
                     }
                 }
-                FolderList {
-                    folders,
-                    on_remove: move |folder_path: String| {
-                        match remove_folder_from_library(&folder_path) {
-                            Ok(count) => {
-                                match load_library() {
-                                    Ok(updated_samples) => {
-                                        samples.set(updated_samples);
-                                        import_status.set(ImportStatus::Completed(count));
-                                    }
-                                    Err(error) => {
-                                        import_status.set(
-                                            ImportStatus::Failed(error.to_string())
-                                        );
+                div {
+                    class: "flex-1 min-h-0 overflow-y-auto px-2 pb-2",
+                    FolderList {
+                        folders,
+                        on_remove: move |folder_path: String| {
+                            match remove_folder_from_library(&folder_path) {
+                                Ok(count) => {
+                                    match load_library() {
+                                        Ok(updated_samples) => {
+                                            samples.set(updated_samples);
+                                            import_status.set(ImportStatus::Completed(count));
+                                        }
+                                        Err(error) => {
+                                            import_status.set(ImportStatus::Failed(error.to_string()));
+                                        }
                                     }
                                 }
+                                Err(error) => {
+                                    import_status.set(ImportStatus::Failed(error.to_string()));
+                                }
                             }
-                            Err(error) => { import_status.set(ImportStatus::Failed(error.to_string())); }
+                        },
+                        on_rescan: move |folder_path: String| {
+                            spawn(handle_rescan(folder_path, import_status, samples));
                         }
-                    },
-                    on_rescan: move |folder_path: String| {
-                        spawn(handle_rescan(folder_path, import_status, samples));
                     }
                 }
             }
