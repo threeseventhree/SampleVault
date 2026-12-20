@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use crate::{components::folder_tree::folder_list::FolderList, models::{folder_group::group_samples, import_status::ImportStatus, sample::Sample}, services::library::{import_directory_background, load_library, remove_folder_from_library, rescan_directory_background, select_directory}};
+use crate::{components::{folder_tree::folder_list::FolderList, player_controls::PlayerControls}, models::{folder_group::group_samples, import_status::ImportStatus, sample::Sample}, services::{audio_player::AudioPlayer, library::{import_directory_background, load_library, remove_folder_from_library, rescan_directory_background, select_directory}}};
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 #[component]
 pub fn App() -> Element {
@@ -19,6 +19,16 @@ pub fn App() -> Element {
 
     let filtered_samples: Vec<Sample> = samples().into_iter().filter(|sample| sample.name.to_lowercase().contains(&search_query().to_lowercase())).collect(); 
     let folders = group_samples(filtered_samples);
+
+    let mut audio_player = use_signal(|| {
+        AudioPlayer::new().expect("Failed to initialize audio player")
+    });
+    use_context_provider(|| audio_player);
+
+    let current_sample = use_signal(|| None::<Sample>);
+    let is_paused = use_signal(|| false);
+    use_context_provider(|| current_sample);
+    use_context_provider(|| is_paused);
     rsx! {
         document::Link {rel: "stylesheet", href: TAILWIND_CSS}
         div {
@@ -67,10 +77,7 @@ pub fn App() -> Element {
             }
             div {
                 class: "flex-1 h-full min-h-0 overflow-y-auto p-4",
-                h1 {
-                    class: "text-xl font-bold",
-                    "Sample Library"
-                }
+                PlayerControls {}
             }
         }
     }

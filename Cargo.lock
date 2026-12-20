@@ -174,6 +174,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "audio-waveform"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66cf6d311cac7c5b2afad80b5af598a4b674602b72f9a6cbd3c9f575aff1a83d"
+dependencies = [
+ "symphonia 0.6.1",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4902,6 +4911,7 @@ name = "sample-vault"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "audio-waveform",
  "dioxus",
  "dioxus-icons",
  "directories",
