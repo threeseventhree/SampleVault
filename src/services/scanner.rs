@@ -1,7 +1,7 @@
 use std::path::Path;
 use uuid::Uuid;
 use walkdir::WalkDir;
-use crate::{models::sample::Sample, services::metadata::{analyze_music, extract_metadata}};
+use crate::{models::{audio_metadata::AudioMetadata, sample::Sample}, services::metadata::{analyze_music, extract_metadata}};
 
 pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
     let mut samples: Vec<Sample> = Vec::new();
@@ -23,35 +23,33 @@ pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
         let path = entry.path().to_string_lossy().into_owned();
         let size = entry.metadata()?.len();
 
-        let mut metadata = match extract_metadata(entry.path()) {
-            Ok(metadata) => Some(metadata),
-            Err(error) => {
-                tracing::warn!(
-                    "Failed to extract metadata from {}: {}",
-                    path,
-                    error
-                );
-                None
+        let mut metadata = extract_metadata(entry.path()).unwrap_or_else(|error| {
+            tracing::warn!("Failed to extract metadata from {}: {}", path, error);  
+            AudioMetadata {
+                duration: None,
+                sample_rate: None,
+                channels: None,
+                bitrate: None,
+                bpm: None,
+                bpm_confidence: None,
+                key: None,
+                key_confidence: None,
             }
-        };
+        });
         
-        if let Some(ref mut metadata) = metadata {
-            match analyze_music(entry.path()) {
-                Ok(music) => {
-                    metadata.bpm = music.bpm;
-                    metadata.bpm_confidence = music.bpm_confidence;
-                    metadata.key = music.key;
-                    metadata.key_confidence = music.key_confidence;
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        "Failed to analyze music metadata for {}: {}",
-                        path,
-                        error
-                    );
-                }
+        match analyze_music(entry.path()) {
+            Ok(music) => {
+                metadata.bpm = music.bpm;
+                metadata.bpm_confidence = music.bpm_confidence;
+                metadata.key = music.key;
+                metadata.key_confidence = music.key_confidence;
+            }
+            Err(error) => {
+                tracing::warn!("Failed to analyze {}: {}", path, error);
             }
         }
+        
+        let metadata = Some(metadata);
         
         let sample = Sample {
             id: Uuid::new_v4(),

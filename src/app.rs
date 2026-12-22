@@ -114,7 +114,10 @@ async fn handle_import(mut import_status: Signal<ImportStatus>, mut samples: Sig
                 Err(error) => { import_status.set(ImportStatus::Failed(error.to_string())); }
             }
         }
-        Ok(Err(error)) => { import_status.set(ImportStatus::Failed(error.to_string())); }
+        Ok(Err(error)) => {
+            tracing::error!("Import failed: {:#}", error);
+            import_status.set(ImportStatus::Failed(error.to_string()));
+        }
         Err(_) => { import_status.set(ImportStatus::Failed("Import thread stopped unexpectedly".into())); }
     }
 }
