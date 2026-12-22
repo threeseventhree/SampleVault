@@ -27,6 +27,15 @@ use crate::{
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
+#[derive(Clone, Copy, PartialEq)]
+enum SortColumn {
+    Name,
+    Bpm,
+    Key,
+    Format,
+    Duration,
+}
+
 #[component]
 pub fn App() -> Element {
     let mut search_query = use_signal(String::new);
@@ -90,6 +99,51 @@ pub fn App() -> Element {
         duration: use_signal(|| 0.0_f64),
     };
     use_context_provider(|| timeline);
+
+    let mut sort_column = use_signal(|| SortColumn::Name);
+    let mut sort_ascending = use_signal(|| true);
+    let mut sorted_samples = filtered_samples;
+
+    sorted_samples.sort_by(|a, b| {
+        use std::cmp::Ordering;
+
+        let ordering = match sort_column() {
+            SortColumn::Name => {
+                a.name.to_lowercase().cmp(&b.name.to_lowercase())
+            }
+
+            SortColumn::Bpm => {
+                compare_optional(
+                    a.metadata.as_ref().and_then(|m| m.bpm),
+                    b.metadata.as_ref().and_then(|m| m.bpm),
+                )
+            }
+
+            SortColumn::Key => {
+                a.metadata
+                    .as_ref()
+                    .and_then(|m| m.key.as_ref())
+                    .cmp(&b.metadata.as_ref().and_then(|m| m.key.as_ref()))
+            }
+
+            SortColumn::Format => {
+                a.extension.cmp(&b.extension)
+            }
+
+            SortColumn::Duration => {
+                compare_optional(
+                    a.metadata.as_ref().and_then(|m| m.duration),
+                    b.metadata.as_ref().and_then(|m| m.duration),
+                )
+            }
+        };
+
+        if sort_ascending() {
+            ordering
+        } else {
+            ordering.reverse()
+        }
+    });
 
     rsx! {
         document::Link {
@@ -179,7 +233,7 @@ pub fn App() -> Element {
                             }
                             p {
                                 class: "text-sm text-gray-500 mt-1",
-                                "{filtered_samples.len()} samples"
+                                "{sorted_samples.len()} samples"
                             }
                         }
                         input {
@@ -192,25 +246,107 @@ pub fn App() -> Element {
                 }
                 div {
                     class: "flex-1 min-h-0 overflow-y-auto p-4",
-                    if filtered_samples.is_empty() {
+                    div {
+                        class: "min-w-[650px]",
                         div {
-                            class: "flex flex-col items-center justify-center h-full text-gray-400",
-                            h3 {
-                                class: "font-semibold",
-                                "No samples found"
+                            class: "grid grid-cols-[minmax(0,1fr)_80px_110px_80px_80px_40px] items-center px-3 py-2 border-b border-gray-200 mb-2",
+                            button {
+                                class: "text-left text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-900",
+                                onclick: move |_| {
+                                    if sort_column() == SortColumn::Name {
+                                        sort_ascending.toggle();
+                                    } else {
+                                        sort_column.set(SortColumn::Name);
+                                        sort_ascending.set(true);
+                                    }
+                                },
+                                "Name"
+                                if sort_column() == SortColumn::Name {
+                                    if sort_ascending() { " ↑" } else { " ↓" }
+                                }
                             }
-                            p {
-                                class: "text-sm mt-1",
-                                "Try another search or select a different folder."
+                            button {
+                                class: "text-left text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-900",
+                                onclick: move |_| {
+                                    if sort_column() == SortColumn::Bpm {
+                                        sort_ascending.toggle();
+                                    } else {
+                                        sort_column.set(SortColumn::Bpm);
+                                        sort_ascending.set(true);
+                                    }
+                                },
+                                "BPM"
+                                if sort_column() == SortColumn::Bpm {
+                                    if sort_ascending() { " ↑" } else { " ↓" }
+                                }
                             }
+                            button {
+                                class: "text-left text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-900",
+                                onclick: move |_| {
+                                    if sort_column() == SortColumn::Key {
+                                        sort_ascending.toggle();
+                                    } else {
+                                        sort_column.set(SortColumn::Key);
+                                        sort_ascending.set(true);
+                                    }
+                                },
+                                "Key"
+                                if sort_column() == SortColumn::Key {
+                                    if sort_ascending() { " ↑" } else { " ↓" }
+                                }
+                            }
+                            button {
+                                class: "text-left text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-900",
+                                onclick: move |_| {
+                                    if sort_column() == SortColumn::Format {
+                                        sort_ascending.toggle();
+                                    } else {
+                                        sort_column.set(SortColumn::Format);
+                                        sort_ascending.set(true);
+                                    }
+                                },
+                                "Format"
+                                if sort_column() == SortColumn::Format {
+                                    if sort_ascending() { " ↑" } else { " ↓" }
+                                }
+                            }
+                            button {
+                                class: "text-left text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-900",
+                                onclick: move |_| {
+                                    if sort_column() == SortColumn::Duration {
+                                        sort_ascending.toggle();
+                                    } else {
+                                        sort_column.set(SortColumn::Duration);
+                                        sort_ascending.set(true);
+                                    }
+                                },
+                                "Duration"
+                                if sort_column() == SortColumn::Duration {
+                                    if sort_ascending() { " ↑" } else { " ↓" }
+                                }
+                            }
+                            div {}
                         }
-                    } else {
-                        div {
-                            class: "grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-2",
-                            for sample in filtered_samples {
-                                SampleItem {
-                                    key: "{sample.id}",
-                                    sample: sample.clone()
+                        if sorted_samples.is_empty() {
+                            div {
+                                class: "flex flex-col items-center justify-center py-24 text-gray-400",
+                                h3 {
+                                    class: "font-semibold",
+                                    "No samples found"
+                                }
+                                p {
+                                    class: "text-sm mt-1",
+                                    "Try another search or select a different folder."
+                                }
+                            }
+                        } else {
+                            div {
+                                class: "flex flex-col gap-1",
+                                for sample in sorted_samples {
+                                    SampleItem {
+                                        key: "{sample.id}",
+                                        sample: sample.clone()
+                                    }
                                 }
                             }
                         }
@@ -300,5 +436,14 @@ async fn handle_rescan(
                 "Rescan thread stopped unexpectedly".into()
             ));
         }
+    }
+}
+
+fn compare_optional<T: PartialOrd>( a: Option<T>, b: Option<T>) -> std::cmp::Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) => {a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)}
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
     }
 }

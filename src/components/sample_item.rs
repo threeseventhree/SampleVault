@@ -1,4 +1,5 @@
 use std::path::Path;
+
 use dioxus::prelude::*;
 use dioxus_icons::lucide::CirclePlay;
 
@@ -15,17 +16,20 @@ pub fn SampleItem(sample: Sample) -> Element {
         .unwrap_or(&sample.name)
         .to_string();
 
-    let bpm = sample
-        .metadata
-        .as_ref()
-        .and_then(|metadata| metadata.bpm)
-        .map(|bpm| format!("{:.0} BPM", bpm))
-        .unwrap_or_else(|| "— BPM".to_string());
+    let metadata = sample.metadata.as_ref();
 
-    let key = sample
-        .metadata
-        .as_ref()
+    let bpm = metadata
+        .and_then(|metadata| metadata.bpm)
+        .map(|bpm| format!("{:.0}", bpm))
+        .unwrap_or_else(|| "—".to_string());
+
+    let key = metadata
         .and_then(|metadata| metadata.key.clone())
+        .unwrap_or_else(|| "—".to_string());
+
+    let duration = metadata
+        .and_then(|metadata| metadata.duration)
+        .map(format_time)
         .unwrap_or_else(|| "—".to_string());
 
     let audio_player = use_context::<Signal<AudioPlayer>>();
@@ -35,78 +39,93 @@ pub fn SampleItem(sample: Sample) -> Element {
     let mut waveform = use_context::<Signal<Option<Vec<f32>>>>();
     let mut timeline = use_context::<PlaybackTimeline>();
 
+    let is_selected = current_sample()
+        .as_ref()
+        .is_some_and(|current| current.id == sample.id);
+
     rsx! {
         div {
-            class: "flex flex-row justify-between items-center p-2 border border-gray-200 rounded-xl m-1",
+            class: if is_selected {
+                "grid grid-cols-[minmax(0,1fr)_80px_110px_80px_80px_40px] items-center px-3 py-3 rounded-lg bg-gray-100 border border-gray-200"
+            } else {
+                "grid grid-cols-[minmax(0,1fr)_80px_110px_80px_80px_40px] items-center px-3 py-3 rounded-lg border border-transparent hover:bg-gray-50 hover:border-gray-200"
+            },
             div {
-                class: "flex flex-col min-w-0",
-                h1 {
-                    class: "font-bold text-sm truncate",
+                class: "min-w-0",
+                p {
+                    class: "font-semibold text-sm truncate",
                     "{display_name}"
                 }
-                div {
-                    class: "flex flex-row gap-2 text-xs text-gray-500",
-                    span { "{bpm}" }
-                    span { "•" }
-                    span { "{key}" }
-                }
             }
-            div {
-                class: "flex flex-row gap-1 items-center",
-                div {
-                    class: "p-1 border border-gray-200 rounded-xl",
-                    p {
-                        class: "text-gray-500 text-xs font-bold",
-                        "{sample.extension}"
-                    }
-                }
-                button {
-                    class: "p-2 rounded-lg hover:bg-gray-100",
-                    onclick: move |_| {
-                        let path = sample.path.clone();
-                        let selected_sample = sample.clone();
-                        audio_player.read().stop();
+            span {
+                class: "text-sm text-gray-600 tabular-nums",
+                "{bpm}"
+            }
+            span {
+                class: "text-sm text-gray-600 truncate",
+                "{key}"
+            }
+            span {
+                class: "text-xs font-semibold uppercase text-gray-500",
+                "{sample.extension}"
+            }
+            span {
+                class: "text-sm text-gray-500 tabular-nums",
+                "{duration}"
+            }
+            button {
+                class: "flex items-center justify-center p-2 rounded-lg hover:bg-gray-200",
+                title: "Play sample",
+                onclick: move |_| {
+                    let path = sample.path.clone();
+                    let selected_sample = sample.clone();
 
-                        current_sample.set(Some(selected_sample));
-                        is_paused.set(true);
+                    audio_player.read().stop();
 
-                        waveform.set(None);
-                        (timeline.duration).set(0.0);
-                        (timeline.position).set(0.0);
+                    current_sample.set(Some(selected_sample));
+                    is_paused.set(true);
 
-                        let waveform_path = path.clone();
+                    waveform.set(None);
+                    (timeline.duration).set(0.0);
+                    (timeline.position).set(0.0);
 
-                        spawn(async move {
-                            let (sender, receiver) = futures_channel::oneshot::channel();
+                    let waveform_path = path.clone();
 
-                            std::thread::spawn(move || {
-                                let result =
-                                    crate::services::waveform::generate_waveform(&waveform_path);
+                    spawn(async move {
+                        let (sender, receiver) = futures_channel::oneshot::channel();
 
-                                let _ = sender.send(result);
-                            });
+                        std::thread::spawn(move || {
+                            let result =
+                                crate::services::waveform::generate_waveform(&waveform_path);
 
-                            if let Ok(Ok(data)) = receiver.await {
-                                let still_selected = current_sample()
-                                    .as_ref()
-                                    .is_some_and(|current| current.path == path);
-
-                                if !still_selected {
-                                    return;
-                                }
-
-                                waveform.set(Some(data.points));
-                                (timeline.duration).set(data.duration);
-
-                                if audio_player.read().play(&path).is_ok() {
-                                    is_paused.set(false);
-                                }
-                            }
+                            let _ = sender.send(result);
                         });
-                    },
-                    CirclePlay { size: 16 }
-                }
+
+                        if let Ok(Ok(data)) = receiver.await {
+                            let still_selected = current_sample()
+                                .as_ref()
+                                .is_some_and(|current| current.path == path);
+
+                            if !still_selected {
+                                return;
+                            }
+
+                            waveform.set(Some(data.points));
+                            (timeline.duration).set(data.duration);
+
+                            if audio_player.read().play(&path).is_ok() {
+                                is_paused.set(false);
+                            }
+                        }
+                    });
+                },
+                CirclePlay { size: 17 }
             }
         }
     }
+}
+
+fn format_time(seconds: f64) -> String {
+    let seconds = seconds.max(0.0) as u64;
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
