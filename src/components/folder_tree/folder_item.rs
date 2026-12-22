@@ -11,9 +11,6 @@ pub fn FolderItem(folder: FolderGroup, selected: bool, on_select: EventHandler<S
     let select_path = folder.path.clone();
     let rescan_path = folder.path.clone();
     let remove_path = folder.path.clone();
-
-    let folder_path = folder.path.clone();
-
     rsx! {
         div {
             class: "flex flex-col",

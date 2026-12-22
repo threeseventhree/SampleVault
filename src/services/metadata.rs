@@ -58,13 +58,6 @@ pub fn extract_metadata(path: &Path) -> anyhow::Result<AudioMetadata> {
     })
 }
 
-pub struct MusicAnalysis {
-    pub bpm: Option<f64>,
-    pub bpm_confidence: Option<f64>,
-    pub key: Option<String>,
-    pub key_confidence: Option<f64>,
-}
-
 pub fn analyze_music(path: &Path) -> anyhow::Result<AudioMetadata> {
     let config = Config::builder()
         .only([Analysis::Tempo, Analysis::Key])

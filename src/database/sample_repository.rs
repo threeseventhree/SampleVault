@@ -1,15 +1,9 @@
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use uuid::Uuid;
 
 use crate::{models::{audio_metadata::AudioMetadata, sample::Sample}, services::scanner::scan_directory};
-
-pub fn insert_sample(connection: &Connection, sample: &Sample) -> anyhow::Result<()> {
-    insert_sample_into(connection, sample)?;
-    Ok(())
-}
-
 
 pub fn insert_samples(connection: &mut Connection, samples: &[Sample]) -> anyhow::Result<()> {
     let transaction = connection.transaction()?;
@@ -26,64 +20,6 @@ pub fn get_all_samples(connection: &Connection) -> anyhow::Result<Vec<Sample>> {
     let mut statement = connection.prepare("SELECT * FROM samples")?;
     let samples = statement.query_map([], row_to_sample)?;
     Ok(samples.collect::<Result<Vec<_>, _>>()?)
-}
-
-pub fn update_sample(connection: &Connection, sample: &Sample) -> anyhow::Result<bool> {
-    let metadata = sample.metadata.as_ref();
-
-    let rows_affected = connection.execute(
-        "
-        UPDATE samples
-        SET
-            name = ?1,
-            path = ?2,
-            extension = ?3,
-            file_size = ?4,
-            duration = ?5,
-            sample_rate = ?6,
-            channels = ?7,
-            bitrate = ?8,
-            bpm = ?9,
-            bpm_confidence = ?10,
-            key = ?11,
-            key_confidence = ?12
-        WHERE id = ?13
-        ",
-        params![
-            sample.name,
-            sample.path,
-            sample.extension,
-            sample.file_size as i64,
-            metadata.and_then(|m| m.duration),
-            metadata.and_then(|m| m.sample_rate),
-            metadata.and_then(|m| m.channels),
-            metadata.and_then(|m| m.bitrate),
-            metadata.and_then(|m| m.bpm),
-            metadata.and_then(|m| m.bpm_confidence),
-            metadata.and_then(|m| m.key.as_deref()),
-            metadata.and_then(|m| m.key_confidence),
-            sample.id.to_string(),
-        ],
-    )?;
-
-    Ok(rows_affected > 0)
-}
-
-pub fn delete_sample(connection: &Connection, id: &Uuid) -> anyhow::Result<bool> {
-    let rows_affected = connection.execute(
-        "DELETE FROM samples WHERE id = ?1",
-        [id.to_string()],
-    )?;
-    Ok(rows_affected > 0)
-}
-
-pub fn get_sample_by_id(connection: &Connection, id: &Uuid) -> anyhow::Result<Option<Sample>> {
-    let result = connection.query_row(
-        "SELECT * FROM samples WHERE id = ?1",
-        [id.to_string()],
-        row_to_sample,
-    ).optional()?;
-    Ok(result)
 }
 
 fn row_to_sample(row: &rusqlite::Row) -> rusqlite::Result<Sample> {

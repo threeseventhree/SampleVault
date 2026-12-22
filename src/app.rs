@@ -105,8 +105,6 @@ pub fn App() -> Element {
     let mut sorted_samples = filtered_samples;
 
     sorted_samples.sort_by(|a, b| {
-        use std::cmp::Ordering;
-
         let ordering = match sort_column() {
             SortColumn::Name => {
                 a.name.to_lowercase().cmp(&b.name.to_lowercase())
