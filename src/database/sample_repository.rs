@@ -29,6 +29,8 @@ pub fn get_all_samples(connection: &Connection) -> anyhow::Result<Vec<Sample>> {
 }
 
 pub fn update_sample(connection: &Connection, sample: &Sample) -> anyhow::Result<bool> {
+    let metadata = sample.metadata.as_ref();
+
     let rows_affected = connection.execute(
         "
         UPDATE samples
@@ -40,18 +42,26 @@ pub fn update_sample(connection: &Connection, sample: &Sample) -> anyhow::Result
             duration = ?5,
             sample_rate = ?6,
             channels = ?7,
-            bitrate = ?8
-        WHERE id = ?9
+            bitrate = ?8,
+            bpm = ?9,
+            bpm_confidence = ?10,
+            key = ?11,
+            key_confidence = ?12
+        WHERE id = ?13
         ",
         params![
             sample.name,
             sample.path,
             sample.extension,
             sample.file_size as i64,
-            sample.metadata.as_ref().and_then(|m| m.duration),
-            sample.metadata.as_ref().and_then(|m| m.sample_rate),
-            sample.metadata.as_ref().and_then(|m| m.channels),
-            sample.metadata.as_ref().and_then(|m| m.bitrate),
+            metadata.and_then(|m| m.duration),
+            metadata.and_then(|m| m.sample_rate),
+            metadata.and_then(|m| m.channels),
+            metadata.and_then(|m| m.bitrate),
+            metadata.and_then(|m| m.bpm),
+            metadata.and_then(|m| m.bpm_confidence),
+            metadata.and_then(|m| m.key.as_deref()),
+            metadata.and_then(|m| m.key_confidence),
             sample.id.to_string(),
         ],
     )?;
@@ -97,10 +107,19 @@ fn row_to_sample(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
     let channels: Option<i64> = row.get(7)?;
     let bitrate: Option<i64> = row.get(8)?;
 
+    let bpm: Option<f64> = row.get(9)?;
+    let bpm_confidence: Option<f64> = row.get(10)?;
+    let key: Option<String> = row.get(11)?;
+    let key_confidence: Option<f64> = row.get(12)?;
+
     let metadata = if duration.is_none()
         && sample_rate.is_none()
         && channels.is_none()
         && bitrate.is_none()
+        && bpm.is_none()
+        && bpm_confidence.is_none()
+        && key.is_none()
+        && key_confidence.is_none()
     {
         None
     } else {
@@ -109,6 +128,10 @@ fn row_to_sample(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
             sample_rate: sample_rate.and_then(|v| u32::try_from(v).ok()),
             channels: channels.and_then(|v| u16::try_from(v).ok()),
             bitrate: bitrate.and_then(|v| u32::try_from(v).ok()),
+            bpm,
+            bpm_confidence,
+            key,
+            key_confidence,
         })
     };
 
@@ -131,13 +154,19 @@ fn row_to_sample(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
 }
 
 fn insert_sample_into(connection: &Connection, sample: &Sample) -> anyhow::Result<()> {
+    let metadata = sample.metadata.as_ref();
     connection.execute(
         "
         INSERT INTO samples (
             id, name, path, extension, file_size,
-            duration, sample_rate, channels, bitrate
+            duration, sample_rate, channels, bitrate,
+            bpm, bpm_confidence, key, key_confidence
         )
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        VALUES (
+            ?1, ?2, ?3, ?4, ?5,
+            ?6, ?7, ?8, ?9,
+            ?10, ?11, ?12, ?13
+        )
 
         ON CONFLICT(path) DO UPDATE SET
             name = excluded.name,
@@ -146,7 +175,11 @@ fn insert_sample_into(connection: &Connection, sample: &Sample) -> anyhow::Resul
             duration = excluded.duration,
             sample_rate = excluded.sample_rate,
             channels = excluded.channels,
-            bitrate = excluded.bitrate
+            bitrate = excluded.bitrate,
+            bpm = excluded.bpm,
+            bpm_confidence = excluded.bpm_confidence,
+            key = excluded.key,
+            key_confidence = excluded.key_confidence
         ",
         params![
             sample.id.to_string(),
@@ -154,12 +187,17 @@ fn insert_sample_into(connection: &Connection, sample: &Sample) -> anyhow::Resul
             sample.path,
             sample.extension,
             sample.file_size as i64,
-            sample.metadata.as_ref().and_then(|m| m.duration),
-            sample.metadata.as_ref().and_then(|m| m.sample_rate),
-            sample.metadata.as_ref().and_then(|m| m.channels),
-            sample.metadata.as_ref().and_then(|m| m.bitrate),
+            metadata.and_then(|m| m.duration),
+            metadata.and_then(|m| m.sample_rate),
+            metadata.and_then(|m| m.channels),
+            metadata.and_then(|m| m.bitrate),
+            metadata.and_then(|m| m.bpm),
+            metadata.and_then(|m| m.bpm_confidence),
+            metadata.and_then(|m| m.key.as_deref()),
+            metadata.and_then(|m| m.key_confidence),
         ],
     )?;
+
     Ok(())
 }
 

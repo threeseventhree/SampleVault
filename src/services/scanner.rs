@@ -1,7 +1,7 @@
 use std::path::Path;
 use uuid::Uuid;
 use walkdir::WalkDir;
-use crate::{models::sample::Sample, services::metadata::extract_metadata};
+use crate::{models::sample::Sample, services::metadata::{analyze_music, extract_metadata}};
 
 pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
     let mut samples: Vec<Sample> = Vec::new();
@@ -23,7 +23,7 @@ pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
         let path = entry.path().to_string_lossy().into_owned();
         let size = entry.metadata()?.len();
 
-        let metadata = match extract_metadata(entry.path()) {
+        let mut metadata = match extract_metadata(entry.path()) {
             Ok(metadata) => Some(metadata),
             Err(error) => {
                 tracing::warn!(
@@ -34,6 +34,24 @@ pub fn scan_directory(directory: &Path) -> anyhow::Result<Vec<Sample>> {
                 None
             }
         };
+        
+        if let Some(ref mut metadata) = metadata {
+            match analyze_music(entry.path()) {
+                Ok(music) => {
+                    metadata.bpm = music.bpm;
+                    metadata.bpm_confidence = music.bpm_confidence;
+                    metadata.key = music.key;
+                    metadata.key_confidence = music.key_confidence;
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        "Failed to analyze music metadata for {}: {}",
+                        path,
+                        error
+                    );
+                }
+            }
+        }
         
         let sample = Sample {
             id: Uuid::new_v4(),

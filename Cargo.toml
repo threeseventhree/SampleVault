@@ -9,6 +9,7 @@ edition = "2021"
 [dependencies]
 anyhow = "1.0.105"
 audio-waveform = "1.2.0"
+bpm-key = "0.1.0"
 dioxus = { version = "0.7.1", features = [] }
 dioxus-icons = "0.1.0"
 directories = "6.0.0"
