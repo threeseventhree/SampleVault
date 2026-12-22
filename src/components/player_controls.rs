@@ -59,12 +59,12 @@ pub fn PlayerControls() -> Element {
     };
     rsx! {
         div {
-            class: "flex flex-col gap-6 w-full max-w-3xl mx-auto p-8",
+            class: "flex flex-col gap-3 w-full p-4",
             if let Some(sample) = current_sample() {
                 div {
                     class: "flex flex-col gap-2",
                     h2 {
-                        class: "text-2xl font-bold",
+                        class: "text-base font-bold truncate",
                         "{
                             std::path::Path::new(&sample.path)
                                 .file_stem()
@@ -81,7 +81,7 @@ pub fn PlayerControls() -> Element {
                     div {
                         class: "flex flex-col gap-2 w-full",
                         div {
-                            class: "relative w-full h-24",
+                            class: "relative w-full h-12",
                             div {
                                 class: "flex items-center gap-px h-full w-full pointer-events-none",
                                 for (index, point) in points.iter().enumerate() {
